@@ -1,18 +1,13 @@
 const light = {
-  text: '#171717',
-  background: '#f7f5f2',
+  text: '#2a1810',
+  background: '#fff6e5',
   surface: '#ffffff',
-  tint: '#ea580c',
-  accent: '#fdba74',
-  muted: '#737373',
-  border: '#e7e5e4',
-  tabIconDefault: '#a8a29e',
-  tabIconSelected: '#ea580c',
-};
+  tint: '#c2410c',
+  accent: '#d4a04c',
+  muted: '#7c5a3a',
+  border: '#e8d5bc',
+  tabIconDefault: '#a3845c',
+  tabIconSelected: '#c2410c',
+} as const;
 
-export default {
-  light,
-  // The app is light-only; keep the complete shape so navigation code remains
-  // type-safe if a future design enables a dark surface.
-  dark: { ...light },
-};
+export default { light, dark: { ...light } };
