@@ -1,0 +1,74 @@
+name: EAS Update (preview)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish EAS Update
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Set up EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: yarn install
+
+      - name: Name the EAS project after the repository
+        run: node ./scripts/eas-set-name.mjs "${{ github.event.repository.name }}"
+
+      - name: Initialize EAS project
+        run: eas init --non-interactive --force
+
+      - name: Wire updates URL to the project
+        run: |
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            const id = cfg.expo?.extra?.eas?.projectId;
+            if (!id) { console.error("No projectId found after eas init"); process.exit(1); }
+            cfg.expo.updates = cfg.expo.updates || {};
+            cfg.expo.updates.url = "https://u.expo.dev/" + id;
+            fs.writeFileSync("app.json", JSON.stringify(cfg, null, 2) + "\n");
+            console.log("updates.url -> " + cfg.expo.updates.url);
+          '
+
+      - name: Publish update to the preview branch
+        id: publish
+        env:
+          EXPO_PUBLIC_ENV: preview
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_APP_ID: ${{ secrets.EXPO_PUBLIC_APP_ID }}
+          EXPO_PUBLIC_MOBILE_API_TOKEN: ${{ secrets.EXPO_PUBLIC_MOBILE_API_TOKEN }}
+        run: |
+          UPDATE_JSON=$(eas update --branch preview --message "$(git log -1 --pretty=%s)" --json --non-interactive)
+          GROUP_ID=$(printf '%s' "$UPDATE_JSON" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const u=JSON.parse(d);console.log((Array.isArray(u)?u[0]:u).group)})')
+          PROJECT_ID=$(node -e 'console.log(require("./app.json").expo.extra.eas.projectId)')
+          echo "project_id=$PROJECT_ID" >> "$GITHUB_OUTPUT"
+          echo "update_group_id=$GROUP_ID" >> "$GITHUB_OUTPUT"
+          echo "EAS_DEPLOY_IDS projectId=$PROJECT_ID updateGroupId=$GROUP_ID"
+          {
+            echo "### EAS Update published"
+            echo ""
+            echo "- projectId: \`$PROJECT_ID\`"
+            echo "- updateGroupId: \`$GROUP_ID\`"
+            echo "- Expo Go: \`exp://u.expo.dev/$PROJECT_ID/group/$GROUP_ID\`"
+            echo "- QR: https://qr.expo.dev/eas-update?projectId=$PROJECT_ID&groupId=$GROUP_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
